@@ -1,0 +1,10 @@
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+cache/
+cineforge_work/
+test_data/
+tmp_test/
+*.log
+untitled folder/
