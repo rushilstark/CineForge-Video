@@ -259,6 +259,8 @@ def apply_text_overlays(
     text_configs: List[TextConfig],
     letterbox_ratio: float = 0.0,
     cut_times: List[float] = None,
+    target_w: int = 1920,
+    target_h: int = 1080,
 ) -> str:
     """
     Apply text overlays using Pillow and FFmpeg overlay. Also injects white flashes at cuts.
@@ -281,11 +283,11 @@ def apply_text_overlays(
             )
             parts = probe.stdout.strip().split(",")
             if len(parts) == 2:
-                w, h = int(parts[0]) or 1920, int(parts[1]) or 1080
+                w, h = int(parts[0]) or target_w, int(parts[1]) or target_h
             else:
-                w, h = 1920, 1080
+                w, h = target_w, target_h
         except Exception:
-            w, h = 1920, 1080
+            w, h = target_w, target_h
         
     import tempfile
     temp_dir = tempfile.mkdtemp()
@@ -696,14 +698,27 @@ def apply_all_effects(
         lab_std = [25.0, 10.0, 10.0]
         has_color = True
 
+    cap = cv2.VideoCapture(input_path)
+    iw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1920
+    ih = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 1080
+    fps = cap.get(cv2.CAP_PROP_FPS) or 24.0
+    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or int((duration_sec or 3) * fps)
+    
+    frame = None
     if has_color:
-        cap = cv2.VideoCapture(input_path)
-        total_frames_clip = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        if total_frames_clip > 2:
-            cap.set(cv2.CAP_PROP_POS_FRAMES, total_frames_clip // 2)
-        ret, frame = cap.read()
-        cap.release()
-        if ret:
+        mid = total_frames // 2
+        frame_idx = 0
+        while True:
+            ret, f = cap.read()
+            if not ret:
+                break
+            frame = f
+            if frame_idx >= mid:
+                break
+            frame_idx += 1
+    cap.release()
+
+    if has_color and frame is not None:
             lut_fd, lut_path = tempfile.mkstemp(suffix=".cube")
             os.close(lut_fd)
             mkl_success = False
@@ -736,12 +751,7 @@ def apply_all_effects(
 
     # Auto-Reframe (Center Crop + Scale) to match target resolution perfectly
     # Calculate aspect ratios to determine how to crop
-    cap = cv2.VideoCapture(input_path)
-    iw = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 1920
-    ih = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 1080
-    fps = cap.get(cv2.CAP_PROP_FPS) or 24.0
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or int((duration_sec or 3) * fps)
-    cap.release()
+    # Aspect ratio calculations using the cached dimensions from above
 
     target_ar = target_w / target_h
     source_ar = iw / ih

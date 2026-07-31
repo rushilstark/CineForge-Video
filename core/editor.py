@@ -291,11 +291,16 @@ def assemble_edit(
     n_clips = len(selected_clips)
     for i, sc in enumerate(selected_clips):
         raw_path = clips_dir / f"raw_{i:03d}.mp4"
-        if not raw_path.exists():
-            extract_clip(sc.scene, str(clips_dir))
-        extracted = str(clips_dir / f"clip_{sc.scene.scene_id:04d}.mp4")
-        if not os.path.exists(extracted):
+        if sc.scene.clip_path and os.path.exists(sc.scene.clip_path):
+            if not raw_path.exists():
+                shutil.copy(sc.scene.clip_path, raw_path)
             extracted = str(raw_path)
+        else:
+            if not raw_path.exists():
+                extract_clip(sc.scene, str(clips_dir))
+            extracted = str(clips_dir / f"clip_{sc.scene.scene_id:04d}.mp4")
+            if not os.path.exists(extracted):
+                extracted = str(raw_path)
         raw_paths.append(extracted)
         _progress("📂 Extracting clips", (i + 1) / n_clips, "extract", step_idx=i + 1, total_steps=n_clips)
 
@@ -422,7 +427,9 @@ def assemble_edit(
             with_audio,
             final_path,
             text_configs or [],
-            letterbox_ratio=edit_style.letterbox_ratio,
+            letterbox_ratio=getattr(edit_style, 'letterbox_ratio', 0.0),
+            target_w=target_w,
+            target_h=target_h,
         )
     else:
         shutil.copy(with_audio, final_path)

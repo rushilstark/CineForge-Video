@@ -112,26 +112,35 @@ def motion_energy_score(clip_path: str) -> float:
         cap.release()
         return 0.0
 
-    # Sample 6 consecutive frames from the middle
+    # Read sequentially to mid-point to avoid index seek failures on stream-copied MP4s
     mid = total // 2
     start_idx = max(0, mid - 3)
-    cap.set(cv2.CAP_PROP_POS_FRAMES, start_idx)
-
-    flow_mags = []
-    prev_gray = None
-    for _ in range(6):
+    
+    all_frames = []
+    while True:
         ret, frame = cap.read()
         if not ret:
             break
         small = cv2.resize(frame, (160, 90))
-        gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
+        all_frames.append(small)
+    cap.release()
+    
+    if len(all_frames) < 4:
+        return 0.0
+        
+    actual_mid = len(all_frames) // 2
+    frames_to_check = all_frames[max(0, actual_mid-3):min(len(all_frames), actual_mid+3)]
+
+    flow_mags = []
+    prev_gray = None
+    for f in frames_to_check:
+        gray = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
         if prev_gray is not None:
             flow = cv2.calcOpticalFlowFarneback(prev_gray, gray, None, 0.5, 3, 15, 3, 5, 1.2, 0)
             mag = float(np.mean(np.sqrt(flow[..., 0]**2 + flow[..., 1]**2)))
             flow_mags.append(mag)
         prev_gray = gray
 
-    cap.release()
     return min(1.0, float(np.mean(flow_mags)) / 8.0) if flow_mags else 0.0
 
 
